@@ -13,6 +13,7 @@ mod toast;
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -30,6 +31,8 @@ struct Runner {
     settings: Arc<Mutex<Settings>>,
     worker: Option<WorkerHandle>,
     ipc_server: Option<ipc::IpcServer>,
+    /// 独立控制面板子进程（`--panel --port N`）
+    panel_child: Option<Child>,
 }
 
 impl Runner {
@@ -40,6 +43,7 @@ impl Runner {
             settings: Arc::new(Mutex::new(Settings::default())),
             worker: None,
             ipc_server: None,
+            panel_child: None,
         }
     }
 
@@ -102,8 +106,59 @@ impl Runner {
         }
     }
 
+    /// 回收已退出的面板子进程，避免保留失效句柄。
+    fn poll_children(&mut self) {
+        if let Some(child) = self.panel_child.as_mut() {
+            match child.try_wait() {
+                Ok(Some(_)) | Err(_) => self.panel_child = None,
+                Ok(None) => {}
+            }
+        }
+    }
+
+    /// 启动独立控制面板子进程（单实例：已有面板先结束再重新拉起）。
+    fn spawn_panel(&mut self) -> Result<(), String> {
+        self.poll_children();
+        if let Some(mut child) = self.panel_child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        let port = self
+            .ipc_port()
+            .ok_or_else(|| "控制面板 IPC 未启动".to_string())?;
+        let exe = std::env::current_exe().map_err(|e| format!("获取插件路径失败: {e}"))?;
+        let mut cmd = Command::new(exe);
+        cmd.arg("--panel")
+            .arg("--port")
+            .arg(port.to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit());
+        // 面板鉴权令牌通过环境变量传递（避免令牌出现在命令行参数里）
+        if let Ok(token) = std::fs::read_to_string(crate::ipc::token_file_path(port)) {
+            let token = token.trim().to_string();
+            if !token.is_empty() {
+                cmd.env(crate::ipc::TOKEN_ENV, token);
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let child = cmd.spawn().map_err(|e| format!("启动控制面板失败: {e}"))?;
+        self.panel_child = Some(child);
+        Ok(())
+    }
+
     fn stop_worker(&mut self) {
-        // 先停 IPC 监听（关闭监听 socket、join 监听线程并清理 token 文件），再优雅停 Worker。
+        // 先结束面板子进程，避免它在 IPC 关闭后留下孤立窗口。
+        if let Some(mut child) = self.panel_child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        // 再停 IPC 监听（关闭监听 socket、join 监听线程并清理 token 文件），最后优雅停 Worker。
         if let Some(mut server) = self.ipc_server.take() {
             server.stop();
         }
@@ -152,8 +207,19 @@ impl Runner {
                     _ => json!({ "ok": false, "message": "插件后台未运行" }),
                 }
             }
-            // 控制面板已内嵌到宿主标签页，宿主会拦截该命令，插件侧不再拉起独立窗口。
-            "open_panel" => json!({ "ok": true, "message": "请在「控制面板」标签页中操作" }),
+            // 拉起独立控制面板窗口（宿主已移除内嵌面板标签页）。
+            "open_panel" => {
+                if let Err(err) = self.ensure_worker() {
+                    return json!({ "ok": false, "message": err });
+                }
+                if let Some(worker) = self.worker.as_ref() {
+                    worker.shared.touch();
+                }
+                match self.spawn_panel() {
+                    Ok(()) => json!({ "ok": true, "message": "已打开 OPPO 耳机控制面板" }),
+                    Err(err) => json!({ "ok": false, "message": err }),
+                }
+            }
             "refresh" => {
                 if let Ok(()) = self.ensure_worker() {
                     if let Some(worker) = &self.worker {
@@ -258,6 +324,7 @@ fn run_server() -> i32 {
     });
     loop {
         runner.poll_host_logs();
+        runner.poll_children();
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(line) => {
                 let line = line.trim();

@@ -3,7 +3,7 @@
   "id": "com.zephin.oppopods",
   "name": "OPPO 耳机",
   "description": "OPPO / OnePlus / realme 耳机控制：电量、佩戴、降噪、空间音频、均衡器、功能开关与查找耳机。",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "min_host_version": "0.1.0",
   "author": {
     "name": "Zephin",
@@ -22,7 +22,16 @@
     "bluetooth",
     "process.exec"
   ],
+  "requires": [],
   "contributes": {
+    "quick_access": [
+      {
+        "id": "oppopods",
+        "title": "OPPO 耳机",
+        "icon": "oppopods",
+        "command": "open_panel"
+      }
+    ],
     "pages": [
       {
         "id": "main",
@@ -32,7 +41,7 @@
           {
             "type": "button",
             "id": "open_panel",
-            "label": "前往控制面板",
+            "label": "打开控制面板",
             "command": "open_panel"
           },
           {
@@ -90,6 +99,5 @@
         "default_hotkey": "Ctrl+Alt+B"
       }
     ]
-  },
-  "repo": "https://github.com/zzp1o3/zephin-plugin-oppopods"
+  }
 }
