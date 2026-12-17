@@ -1,0 +1,95 @@
+{
+  "api_version": 1,
+  "id": "com.zephin.oppopods",
+  "name": "OPPO 耳机",
+  "description": "OPPO / OnePlus / realme 耳机控制：电量、佩戴、降噪、空间音频、均衡器、功能开关与查找耳机。",
+  "version": "0.1.0",
+  "min_host_version": "0.1.0",
+  "author": {
+    "name": "Zephin",
+    "github": "zzp1o3"
+  },
+  "license": "MIT",
+  "icon": "",
+  "runtime": {
+    "kind": "native",
+    "entry": "plugin.exe",
+    "args": [],
+    "timeout_ms": 1200
+  },
+  "permissions": [
+    "storage",
+    "bluetooth",
+    "process.exec"
+  ],
+  "contributes": {
+    "pages": [
+      {
+        "id": "main",
+        "title": "OPPO 耳机",
+        "icon": "oppopods",
+        "settings": [
+          {
+            "type": "button",
+            "id": "open_panel",
+            "label": "前往控制面板",
+            "command": "open_panel"
+          },
+          {
+            "type": "text",
+            "key": "manual_model",
+            "label": "型号覆盖",
+            "default": "",
+            "placeholder": "留空 = 自动识别，如 OnePlus Buds Pro 2"
+          },
+          {
+            "type": "switch",
+            "key": "auto_connect",
+            "label": "自动连接已配对的耳机",
+            "default": true
+          },
+          {
+            "type": "switch",
+            "key": "connect_toast",
+            "label": "连接/断开提示",
+            "default": true
+          },
+          {
+            "type": "switch",
+            "key": "low_battery_toast",
+            "label": "低电量提醒",
+            "default": true
+          },
+          {
+            "type": "slider",
+            "key": "low_battery_threshold",
+            "label": "低电量阈值",
+            "min": 5,
+            "max": 50,
+            "step": 5,
+            "default": 20,
+            "suffix": "%"
+          },
+          {
+            "type": "slider",
+            "key": "toast_ms",
+            "label": "弹窗时长",
+            "min": 2000,
+            "max": 10000,
+            "step": 500,
+            "default": 4000,
+            "suffix": "ms"
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "id": "open_panel",
+        "title": "打开耳机控制面板",
+        "default_hotkey": "Ctrl+Alt+B"
+      }
+    ]
+  },
+  "repo": "https://github.com/zzp1o3/zephin-plugin-oppopods"
+}
